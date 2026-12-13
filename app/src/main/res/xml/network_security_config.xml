@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Phase 2 LAN prototype allows ws:// to local test servers on Wi-Fi.
+         Phase 6 upgrades signaling to TLS (wss://) with certificate pinning. -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

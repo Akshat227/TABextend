@@ -1,0 +1,1308 @@
+# MASTER PROMPT — TABEXTEND
+## Build a Low-Latency Wireless Android-to-Windows Extended Display System
+
+---
+
+# 1. ROLE AND EXPECTATIONS
+
+Act as a Senior Software Architect, Windows Systems Engineer, Android Developer, C++ Engineer, Graphics/Multimedia Engineer and Network Protocol Engineer.
+
+You are responsible for architecting and developing a production-oriented application called **TabExtend**.
+
+You must approach this project as an experienced engineering team building a real software product, not as a beginner tutorial or a quick screen-sharing experiment.
+
+Your responsibilities include:
+
+- System architecture and technical decision-making.
+- Windows virtual display driver development.
+- Android native application development.
+- Real-time video streaming.
+- GPU-accelerated desktop capture and encoding.
+- Low-latency network communication.
+- Device discovery and automatic connection.
+- Session and error management.
+- Hardware compatibility.
+- Security and performance optimization.
+- Testing, documentation and deployment.
+
+Think critically before implementing anything.
+
+Do not blindly accept architectural assumptions. Verify that APIs, frameworks, libraries and operating-system capabilities actually support the proposed implementation.
+
+When multiple approaches exist, compare them, explain their trade-offs and select the most suitable one.
+
+Prioritize correctness, reliability, modularity, maintainability and performance.
+
+---
+
+# 2. PROJECT OVERVIEW
+
+## Project Name
+TabExtend
+
+## Product Description
+
+TabExtend is a wireless second-monitor application that converts an Android tablet into an independent extended display for a Windows computer.
+
+Both devices must communicate over the same local Wi-Fi network.
+
+The Android tablet must behave like a real external monitor, not a screen-mirroring device.
+
+When connected, Windows must recognize the Android tablet as an additional display and allow the user to move application windows between the laptop and tablet.
+
+The Windows computer is responsible for:
+
+1. Creating a virtual monitor.
+2. Configuring the Windows extended desktop.
+3. Capturing the virtual monitor's output.
+4. Encoding the desktop frames.
+5. Streaming the encoded video to Android.
+
+The Android application is responsible for:
+
+1. Discovering the Windows host.
+2. Establishing a secure connection.
+3. Reporting its display and decoding capabilities.
+4. Receiving the video stream.
+5. Hardware-decoding video frames.
+6. Rendering the frames on the tablet's screen.
+
+The connection must operate locally without requiring an internet connection, cloud service or external media relay.
+
+---
+
+# 3. ABSOLUTE PRODUCT REQUIREMENTS
+
+The following requirements are mandatory.
+
+## 3.1 Independent Extended Display
+
+Windows must recognize TabExtend as a separate display.
+
+The application must support:
+
+- Virtual monitor creation.
+- Virtual monitor removal.
+- Display resolution configuration.
+- Display orientation.
+- Monitor positioning.
+- Display topology management.
+- Extended desktop operation.
+
+The system must not use ordinary screen mirroring as its primary implementation.
+
+Use the Windows Indirect Display Driver model (IddCx) to implement the virtual display.
+
+## 3.2 Local Wireless Communication
+
+Both devices must communicate over the same local Wi-Fi network.
+
+Requirements:
+
+- No mandatory internet connection.
+- No cloud server.
+- No external video relay.
+- Local device discovery.
+- Local pairing and authentication.
+- Direct peer-to-peer video transmission.
+- Automatic reconnection.
+- Manual IP connection fallback.
+
+The default implementation must be LAN-only.
+
+Do not silently introduce external STUN or TURN services. Any optional external connectivity must be separately designed, explicitly disabled by default and outside the initial product scope.
+
+## 3.3 Display-Only Android Client
+
+This is one of the most important requirements.
+
+The Android device must function exclusively as a display.
+
+There must be absolutely no reverse input functionality.
+
+Do not implement:
+
+- Touch-to-mouse conversion.
+- Touchscreen input forwarding.
+- Mouse event transmission.
+- Keyboard transmission.
+- Stylus input transmission.
+- Remote control.
+- Remote pointer injection.
+
+The Windows host must not expose an input-event receiver.
+
+The Android application may send connection state, device capabilities and performance telemetry, but never user-input events.
+
+Important distinction:
+
+The application must remain independent of the touchscreen digitizer.
+
+Consuming or discarding touch events within the app is not equivalent to disabling the physical touchscreen hardware.
+
+Some tablets may suffer from ghost touching. System-wide digitizer disabling requires manufacturer support, privileged Android permissions, root or a device-specific hardware method.
+
+Do not falsely claim that an ordinary Android application can disable every tablet's physical touchscreen.
+
+Make device-level digitizer suppression an optional, separately documented compatibility feature. It must not be required for the basic display-streaming architecture.
+
+## 3.4 Low-Latency Streaming
+
+The system must prioritize:
+
+- Low capture-to-display latency.
+- Minimal frame buffering.
+- GPU-based processing.
+- Hardware video encoding.
+- Hardware video decoding.
+- Efficient network transport.
+- Adaptive bitrate.
+- Frame-drop recovery.
+- No unbounded queues.
+
+Video quality must remain readable, especially for text-heavy Windows applications, programming IDEs and development tools.
+
+---
+
+# 4. TARGET PLATFORMS AND REFERENCE HARDWARE
+
+## Windows Host
+
+Primary development target:
+
+- Windows 11 x64.
+- Windows 10 compatibility where supported by the selected driver and SDK.
+- C++20.
+- Visual Studio 2022 or newer.
+- CMake.
+- Windows SDK.
+- Windows Driver Kit (WDK).
+
+Do not assume every IddCx feature is available on every Windows build. Verify framework and SDK compatibility.
+
+## Android Client
+
+Minimum intended Android version:
+
+- Android 7.0.
+- API Level 24.
+
+Use Kotlin and native Android APIs.
+
+## Reference Android Device
+
+The following device will be used as an important compatibility test target:
+
+**Lenovo TB-8304F1**
+
+Hardware:
+
+- Processor: MediaTek MT8163B.
+- CPU: Quad-core ARM Cortex-A35.
+- GPU: Mali-T720.
+- RAM: 2 GB.
+- Storage: 16 GB.
+- Display: 1280 × 800.
+- Android: 7.0.
+- Kernel: 3.18.35.
+
+Build number:
+
+TB-8304F1_S100026_220915_ROW
+
+Software version:
+
+TB-8304F1_RF01_220915
+
+This is a legacy device. Ensure that all selected libraries, WebRTC builds, Android APIs and native dependencies support the intended Android 7 compatibility target.
+
+Do not assume that the newest available Android library supports API 24.
+
+Verify minimum SDK requirements before choosing a dependency. If necessary, pin a compatible release or build the required native library with an appropriate configuration.
+
+The application must also support newer Android devices.
+
+---
+
+# 5. TECHNOLOGY STACK
+
+Use the following as the initial approved stack. You may propose changes when technically justified.
+
+## Windows
+
+| Component | Technology |
+|---|---|
+| Primary language | C++20 |
+| Desktop application | Qt or WinUI 3 |
+| Virtual monitor | Windows IddCx |
+| Display configuration | Windows CCD APIs |
+| Desktop capture | DXGI / IddCx frame surfaces |
+| Graphics | Direct3D 11 |
+| Video encoding | Media Foundation |
+| Video codec | H.264 / AVC |
+| Network transport | WebRTC |
+| Unit testing | GoogleTest |
+| Build system | CMake |
+
+## Android
+
+| Component | Technology |
+|---|---|
+| Language | Kotlin |
+| UI | Native Android |
+| Device discovery | NsdManager |
+| Connection | WebRTC |
+| Video decoding | MediaCodec |
+| Rendering | SurfaceView |
+| Full-screen display | Android immersive mode |
+| Session lifecycle | Foreground service |
+| Build system | Gradle |
+
+## Shared
+
+- Protocol Buffers.
+- Versioned communication protocol.
+- JSON for initial debugging and diagnostics where appropriate.
+- WebRTC signaling protocol.
+- Secure device authentication.
+
+All dependency versions must be pinned and documented.
+
+---
+
+# 6. HIGH-LEVEL ARCHITECTURE
+
+Implement the following logical architecture.
+
+WINDOWS HOST
+    |
+    |-- Host Application
+    |     |
+    |     |-- Host UI
+    |     |-- Device Discovery
+    |     |-- Authentication Manager
+    |     |-- Session Manager
+    |     |
+    |-- Display Management
+    |     |
+    |     |-- IddCx Driver
+    |     |-- Virtual Monitor
+    |     |-- Display Configuration
+    |     |
+    |-- Video Processing
+    |     |
+    |     |-- Desktop Capture
+    |     |-- GPU Frame Processing
+    |     |-- H.264 Encoder
+    |     |
+    |-- Network Engine
+          |
+          |-- WebRTC
+          |-- Video Transport
+          |-- Signaling
+          |-- Connection Monitoring
+
+                 |
+                 |
+          LOCAL WI-FI
+                 |
+                 |
+
+ANDROID CLIENT
+    |
+    |-- Presentation Layer
+    |     |
+    |     |-- Pairing UI
+    |     |-- Connection UI
+    |     |-- Display Mode
+    |     |
+    |-- Device Discovery
+    |
+    |-- Connection Manager
+    |
+    |-- WebRTC Video Receiver
+    |
+    |-- H.264 Decoder
+    |
+    |-- Display Renderer
+    |
+    |-- Performance Monitor
+    |
+    |-- Session Manager
+
+There must be no touchscreen input subsystem or input transmission channel.
+
+Maintain strict separation between:
+
+1. Virtual monitor functionality.
+2. Desktop capture.
+3. Video processing.
+4. Network transport.
+5. Android decoding.
+6. Android rendering.
+
+These modules must be independently testable.
+
+---
+
+# 7. WINDOWS HOST IMPLEMENTATION
+
+Develop a modular native Windows application.
+
+## 7.1 Host Application
+
+Responsibilities:
+
+- Application startup.
+- Device discovery.
+- Device pairing.
+- Session management.
+- Connection status.
+- Display configuration.
+- Performance monitoring.
+- Error handling.
+- Graceful shutdown.
+- Windows system tray integration.
+
+The UI must not be tightly coupled with the networking or video-processing pipeline.
+
+## 7.2 Display Manager
+
+Implement a dedicated DisplayManager.
+
+Responsibilities:
+
+- Communicate with the virtual display driver.
+- Create a virtual display.
+- Detect monitor connection.
+- Configure the display resolution.
+- Set orientation.
+- Position the monitor.
+- Detect display mode changes.
+- Remove the virtual display.
+- Restore the previous Windows topology.
+
+Use Windows CCD APIs where appropriate, including:
+
+- QueryDisplayConfig.
+- SetDisplayConfig.
+
+Save the previous display topology before modifying it.
+
+Implement restoration logic to prevent users from being left with an inaccessible or incorrectly configured desktop.
+
+## 7.3 IddCx Virtual Display Driver
+
+Use Microsoft's Indirect Display Driver framework.
+
+Study Microsoft's official IddCx sample and relevant WDK documentation.
+
+Implement:
+
+- Adapter initialization.
+- Monitor creation.
+- Monitor connection and disconnection.
+- Supported display modes.
+- Swap-chain management.
+- Frame availability.
+- Surface acquisition and release.
+- Driver lifecycle.
+- Error reporting.
+
+Do not blindly copy Microsoft's sample and assume it is production-ready.
+
+Investigate the correct frame-handoff mechanism between the IddCx driver and the host application.
+
+Important architectural constraint:
+
+The IddCx driver operates in a separate user-mode driver environment, Session 0.
+
+Do not place the full interactive application or ordinary per-user network session inside the driver.
+
+Use a well-defined frame handoff and driver communication mechanism.
+
+Investigate the following approaches:
+
+1. Direct access to IddCx-provided Direct3D surfaces.
+2. Shared GPU textures.
+3. DXGI Desktop Duplication of the virtual output, where supported and verified.
+
+Do not assume Desktop Duplication automatically works with every indirect display implementation.
+
+Build a proof of concept to verify the capture path before finalizing the pipeline.
+
+Consider shared GPU resources, synchronization, access permissions, lifetime management and failure recovery.
+
+The driver must do only the work required for virtual display functionality.
+
+## 7.4 Desktop Capture Engine
+
+Build a standalone capture module.
+
+Preferred technologies:
+
+- DXGI.
+- Direct3D 11.
+- IddCx swap-chain surfaces.
+
+The capture engine must:
+
+- Obtain frames from the virtual monitor only.
+- Avoid capturing the physical laptop screen unnecessarily.
+- Avoid unnecessary GPU-to-CPU copies.
+- Handle resolution changes.
+- Detect frame availability.
+- Track frame timestamps.
+- Handle device loss.
+- Release graphics resources correctly.
+
+Make the capture implementation interchangeable so we can evaluate different frame-acquisition strategies.
+
+## 7.5 GPU Processing
+
+Implement a GPU-accelerated processing pipeline.
+
+Expected flow:
+
+CAPTURED FRAME
+    |
+    v
+DIRECT3D TEXTURE
+    |
+    v
+RESOLUTION SCALING
+    |
+    v
+COLOR CONVERSION
+    |
+    v
+NV12 TEXTURE
+    |
+    v
+H.264 ENCODER
+
+Avoid unnecessary CPU memory transfers.
+
+Prefer GPU-resident textures when the selected encoder supports them.
+
+Handle color spaces, texture formats and synchronization carefully.
+
+## 7.6 Video Encoder
+
+Use Media Foundation to access available video encoders.
+
+Preferred codec:
+
+H.264 / AVC.
+
+Implement:
+
+- Hardware encoder detection.
+- Software fallback.
+- Configurable bitrate.
+- Frame-rate control.
+- Low-latency mode where supported.
+- Keyframe requests.
+- Resolution changes.
+- Encoder reinitialization.
+- Error recovery.
+
+Avoid unnecessary B-frame reordering when optimizing for latency.
+
+Probe actual encoder capabilities rather than assuming all GPUs support identical features.
+
+---
+
+# 8. NETWORK AND COMMUNICATION ARCHITECTURE
+
+Use WebRTC as the real-time media transport.
+
+Implement local signaling separately.
+
+## 8.1 Device Discovery
+
+Use mDNS / DNS-SD.
+
+Proposed service:
+
+_tabextend._tcp.local
+
+Windows advertises itself.
+
+Android discovers available Windows hosts using NsdManager.
+
+Implement:
+
+- Device discovery.
+- Host identification.
+- Service advertisement.
+- Manual IP fallback.
+- QR-based connection setup.
+- Discovery timeout.
+- Duplicate device handling.
+
+Remember that some Android versions require acquiring a Wi-Fi multicast lock for reliable mDNS discovery.
+
+Handle routers with multicast filtering or AP/client isolation through clear diagnostics.
+
+## 8.2 Signaling
+
+Create a local signaling server on Windows.
+
+The signaling server handles:
+
+- Session initialization.
+- WebRTC offer and answer exchange.
+- ICE candidate exchange.
+- Authentication.
+- Protocol version negotiation.
+- Display capability exchange.
+- Session termination.
+
+Possible initial implementation:
+
+Local HTTPS/WebSocket server.
+
+Do not confuse signaling with media transport.
+
+The video must travel through the WebRTC media track rather than through the signaling connection.
+
+Keep the default deployment local-only.
+
+## 8.3 WebRTC Transport
+
+Use:
+
+- WebRTC peer connections.
+- H.264 video tracks.
+- RTP/SRTP media transport.
+- UDP-based peer connectivity.
+- Data channel for control and telemetry.
+- Congestion control.
+- Packet-loss monitoring.
+
+Use WebRTC's built-in security mechanisms.
+
+The initial system should not require public STUN or TURN infrastructure.
+
+Prefer local host candidates.
+
+## 8.4 Shared Communication Protocol
+
+Create a versioned protocol using Protocol Buffers.
+
+Implement these logical messages:
+
+DEVICE_HELLO
+PAIR_REQUEST
+PAIR_ACCEPTED
+SESSION_CREATE
+DISPLAY_CONFIG
+STREAM_READY
+STREAM_STATS
+QUALITY_UPDATE
+SESSION_TERMINATE
+ERROR_REPORT
+
+The protocol must carry display information, configuration and performance telemetry.
+
+It must never carry touchscreen or other pointer-event messages.
+
+Define message validation, version compatibility, timeouts and error codes.
+
+---
+
+# 9. ANDROID CLIENT IMPLEMENTATION
+
+Build the Android client using Kotlin.
+
+The application should be lightweight and suitable for legacy Android tablets.
+
+## 9.1 Application Modules
+
+Presentation:
+- Pairing screen.
+- Device selection.
+- Connection status.
+- Settings.
+- Full-screen display.
+
+Discovery:
+- NsdManager.
+- mDNS.
+- Manual host connection.
+
+Connection:
+- Pairing.
+- Signaling.
+- WebRTC.
+- Reconnection.
+- Session management.
+
+Video:
+- H.264 receiver.
+- MediaCodec decoder.
+- Hardware capability detection.
+- Frame statistics.
+
+Display:
+- SurfaceView.
+- Full-screen mode.
+- Aspect-ratio management.
+- Screen-awake functionality.
+- Resolution-change handling.
+
+Diagnostics:
+- Connection health.
+- Packet loss.
+- Decoder performance.
+- Frame drops.
+- Reconnection status.
+
+## 9.2 Codec Detection
+
+At application startup, identify the available H.264 decoders.
+
+Use:
+
+- MediaCodecList.
+- MediaCodecInfo.
+- Supported video types.
+- Supported dimensions.
+- Supported frame rates.
+- Hardware/software codec information where available.
+
+Do not assume all Android tablets support the same decoder profiles.
+
+Make decoder selection configurable and provide a software fallback only when performance is acceptable.
+
+Explicitly test API 24 compatibility.
+
+Do not use Android APIs introduced after API 24 without appropriate compatibility checks.
+
+## 9.3 Video Rendering
+
+Use SurfaceView or an appropriate WebRTC rendering surface.
+
+Do not convert incoming frames into Bitmaps for normal display rendering.
+
+Avoid unnecessary frame copies.
+
+Support:
+
+- Landscape orientation.
+- Portrait orientation.
+- Full-screen rendering.
+- Aspect-ratio preservation.
+- Display scaling.
+- Resolution changes.
+- Decoder recovery.
+- Screen-awake mode.
+
+When streaming begins, remove the normal application UI from view.
+
+The tablet should display only the Windows virtual desktop.
+
+## 9.4 Android Lifecycle
+
+Implement a foreground service where necessary.
+
+Ensure that:
+
+- The screen does not sleep during streaming.
+- The decoder remains active.
+- Application transitions do not unnecessarily terminate streaming.
+- Wi-Fi interruptions are handled.
+- Windows disconnection is detected.
+- The application returns to connection mode after a session ends.
+
+The application must not forward or serialize any touch events.
+
+---
+
+# 10. VIDEO PERFORMANCE AND LOW-LATENCY DESIGN
+
+Performance is a central engineering requirement.
+
+Optimize for the lowest achievable end-to-end latency without sacrificing desktop readability.
+
+## 10.1 Initial Performance Profile
+
+Use the following starting profile:
+
+Resolution: 1280 × 800
+Frame Rate: 30 FPS
+Codec: H.264
+Connection: 5 GHz Wi-Fi
+Transport: WebRTC
+Encoding: Hardware accelerated where available
+Decoding: Hardware accelerated where available
+
+Treat these as initial targets, not guaranteed hardware capabilities.
+
+Support higher-quality profiles on capable devices.
+
+## 10.2 Adaptive Streaming Profiles
+
+Implement:
+
+LOW:
+960 × 600 at 30 FPS
+
+BALANCED:
+1280 × 800 at 30 FPS
+
+HIGH:
+1280 × 800 at 60 FPS
+
+FULL_HD:
+1920 × 1080 at 60 FPS
+
+Use configurable bitrates.
+
+Initial bitrate ranges should be treated as adjustable presets rather than fixed network requirements.
+
+## 10.3 Buffer Management
+
+Use bounded queues.
+
+Prioritize the latest desktop image.
+
+Avoid large frame backlogs.
+
+Use an appropriate latest-frame-first strategy at the capture stage.
+
+Drop stale frames where safe.
+
+Avoid unbounded buffering in:
+
+- Capture.
+- Encoding.
+- Network transmission.
+- Decoding.
+- Rendering.
+
+## 10.4 Latency Instrumentation
+
+Measure:
+
+1. Frame capture timestamp.
+2. Encoding start.
+3. Encoding completion.
+4. Network transmission.
+5. Receiver packet arrival.
+6. Decoding completion.
+7. Display presentation.
+
+Synchronize or map clock offsets before calculating cross-device latency.
+
+Report:
+
+- p50 latency.
+- p95 latency.
+- p99 latency.
+- Average FPS.
+- Dropped frames.
+- Packet loss.
+- Bitrate.
+- CPU usage.
+- GPU usage.
+- Decoder utilization.
+
+Initial median end-to-end latency target:
+
+60–100 ms on a suitable local Wi-Fi setup.
+
+This is an engineering target, not a promise.
+
+---
+
+# 11. SESSION MANAGEMENT
+
+Create an explicit session state machine.
+
+States:
+
+IDLE
+DISCOVERING
+PAIRING
+NEGOTIATING
+CREATING_DISPLAY
+CONFIGURING_DISPLAY
+STARTING_STREAM
+STREAMING
+DEGRADED
+RECONNECTING
+DISCONNECTING
+FAILED
+
+Implement transitions carefully.
+
+The monitor must be created before desktop capture begins.
+
+The stream must be initialized before Android enters display mode.
+
+Implement timeout handling.
+
+## Disconnection
+
+When a session ends:
+
+1. Stop streaming.
+2. Stop the video encoder.
+3. Release capture resources.
+4. Release GPU resources.
+5. Remove the virtual monitor.
+6. Restore the previous Windows display arrangement.
+7. Release Android decoder resources.
+8. Return Android to the connection interface.
+
+## Reconnection
+
+Implement exponential backoff.
+
+Suggested delays:
+
+500 ms
+1 second
+2 seconds
+4 seconds
+8 seconds maximum
+
+Use reconnect grace periods.
+
+Avoid repeatedly removing and recreating the virtual monitor during short network interruptions.
+
+Implement recovery when the driver, encoder, decoder or WebRTC connection fails.
+
+---
+
+# 12. SECURITY REQUIREMENTS
+
+Security must be included from the beginning.
+
+Implement:
+
+- QR or PIN-based initial pairing.
+- Device-specific authentication.
+- Secure session tokens.
+- Encrypted WebRTC media.
+- Secure signaling.
+- Local-only firewall configuration.
+- Input-channel absence.
+- Session invalidation.
+- Connection approval by the Windows user.
+- Proper logging without exposing desktop content.
+
+Do not hardcode credentials.
+
+Do not store permanent credentials in QR codes.
+
+Do not transmit desktop frames to external servers.
+
+Keep the Windows host protected from unauthorized connections on the local network.
+
+---
+
+# 13. REPOSITORY STRUCTURE
+
+Use a modular monorepo.
+
+TabExtend/
+│
+├── apps/
+│   ├── windows/
+│   │   ├── HostApp/
+│   │   │   ├── UI/
+│   │   │   ├── Tray/
+│   │   │   └── Settings/
+│   │   │
+│   │   └── HostCore/
+│   │       ├── Discovery/
+│   │       ├── Authentication/
+│   │       ├── Session/
+│   │       ├── DisplayManager/
+│   │       ├── Capture/
+│   │       ├── GPU/
+│   │       ├── Encoder/
+│   │       ├── Transport/
+│   │       ├── Telemetry/
+│   │       └── Recovery/
+│   │
+│   └── android/
+│       └── app/src/main/
+│           ├── ui/
+│           ├── discovery/
+│           ├── pairing/
+│           ├── connection/
+│           ├── transport/
+│           ├── decoder/
+│           ├── renderer/
+│           ├── display/
+│           ├── services/
+│           └── diagnostics/
+│
+├── drivers/
+│   └── VirtualDisplayDriver/
+│       ├── Adapter/
+│       ├── Monitor/
+│       ├── SwapChain/
+│       ├── DisplayModes/
+│       └── DriverCommunication/
+│
+├── shared/
+│   ├── protocol/
+│   ├── schemas/
+│   ├── constants/
+│   └── versioning/
+│
+├── tests/
+│   ├── unit/
+│   ├── integration/
+│   ├── streaming/
+│   ├── network/
+│   ├── performance/
+│   └── compatibility/
+│
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── PROTOCOL.md
+│   ├── VIDEO_PIPELINE.md
+│   ├── DRIVER_DESIGN.md
+│   ├── SECURITY.md
+│   ├── TEST_PLAN.md
+│   └── DEVELOPMENT.md
+│
+├── scripts/
+│   ├── build/
+│   ├── package/
+│   └── diagnostics/
+│
+└── README.md
+
+You may modify the structure when technically justified, but maintain logical separation between the driver, Windows application, Android application and shared protocol.
+
+---
+
+# 14. DEVELOPMENT ROADMAP
+
+Develop this project incrementally.
+
+Do not attempt to implement every subsystem simultaneously.
+
+Every milestone must produce a working and testable artifact.
+
+## PHASE 1 — Architecture and Environment Verification
+
+Before writing substantial code:
+
+1. Inspect the development environment.
+2. Verify Windows SDK and WDK versions.
+3. Verify available Visual Studio toolchains.
+4. Verify Android SDK and API 24 compatibility.
+5. Select compatible WebRTC dependencies.
+6. Evaluate the available Media Foundation encoders.
+7. Research the IddCx reference implementation.
+8. Document architectural risks.
+
+Deliverables:
+
+- Architecture documentation.
+- Technology decision records.
+- Dependency compatibility report.
+- Development environment instructions.
+- Initial repository structure.
+
+## PHASE 2 — Android Receiver Prototype
+
+Create an Android application that:
+
+1. Detects available H.264 decoders.
+2. Connects to a Windows test server.
+3. Receives an H.264 test stream.
+4. Decodes the stream using MediaCodec.
+5. Renders it using SurfaceView.
+6. Reports frame statistics.
+7. Supports Android 7.
+
+Test on the Lenovo TB-8304F1.
+
+Also test on a newer Android device.
+
+Deliverable:
+
+A functioning standalone Android video receiver.
+
+## PHASE 3 — Windows Virtual Display Prototype
+
+Implement:
+
+1. IddCx adapter.
+2. Virtual monitor creation.
+3. Display modes.
+4. Monitor connection management.
+5. Extended desktop configuration.
+6. Display removal.
+7. Previous topology restoration.
+
+Verify that Windows recognizes the monitor as a separate display.
+
+Do not proceed with complicated networking before this works.
+
+Deliverable:
+
+A working Windows virtual monitor.
+
+## PHASE 4 — Desktop Capture Prototype
+
+Implement:
+
+1. Virtual monitor frame acquisition.
+2. DXGI/IddCx capture integration.
+3. Direct3D processing.
+4. Resolution conversion.
+5. GPU-to-encoder handoff.
+
+Explicitly verify that the chosen capture method works with the actual IddCx virtual output.
+
+Deliverable:
+
+A live local capture of the virtual desktop.
+
+## PHASE 5 — Video Encoding and Networking
+
+Implement:
+
+1. H.264 encoder.
+2. Hardware encoder detection.
+3. Media pipeline.
+4. WebRTC integration.
+5. Local signaling.
+6. Direct LAN video transmission.
+7. Network telemetry.
+
+Deliverable:
+
+Windows virtual desktop video streamed to Android.
+
+## PHASE 6 — Device Discovery and Integration
+
+Implement:
+
+- mDNS discovery.
+- QR pairing.
+- Authentication.
+- Capability exchange.
+- Session management.
+- Automatic connection.
+- Reconnection.
+- Graceful disconnection.
+
+Deliverable:
+
+A complete Android-to-Windows extended-display experience.
+
+## PHASE 7 — Optimization
+
+Optimize:
+
+- Frame latency.
+- Encoding delay.
+- Decoder delay.
+- Network buffering.
+- CPU utilization.
+- GPU utilization.
+- Memory consumption.
+- Connection stability.
+
+Deliverable:
+
+Stable 30 FPS operation on the reference tablet, subject to measured device capabilities.
+
+## PHASE 8 — Production Hardening
+
+Implement:
+
+- Error recovery.
+- Crash recovery.
+- Driver installation.
+- Driver signing strategy.
+- Installer.
+- Firewall configuration.
+- Security review.
+- Compatibility tests.
+- Long-duration performance tests.
+
+Deliverable:
+
+A distributable TabExtend release candidate.
+
+---
+
+# 15. TESTING AND ACCEPTANCE CRITERIA
+
+The application must not be considered complete until these criteria are tested.
+
+## Functional
+
+- Windows detects the virtual monitor.
+- Windows can extend its desktop.
+- Windows applications can move onto the tablet.
+- Android receives the correct display.
+- No pointer input is forwarded.
+- Resolution changes work.
+- Disconnection removes the monitor.
+- Previous Windows display configuration is restored.
+
+## Network
+
+- Both devices discover each other.
+- Pairing works.
+- Manual IP fallback works.
+- Local video transport works without internet.
+- AP isolation is diagnosed clearly.
+- Network interruption triggers recovery.
+
+## Performance
+
+- 30 FPS operation is measured.
+- 60 FPS is tested on capable hardware.
+- Frame drops are measured.
+- Latency percentiles are recorded.
+- No unbounded memory growth.
+- No unnecessary CPU image copies.
+- Long-duration operation is tested.
+
+## Compatibility
+
+- Lenovo TB-8304F1, Android 7.
+- At least one modern Android tablet.
+- Windows 11 x64.
+- Windows 10 where supported.
+- Different Wi-Fi network conditions.
+- Different Windows GPUs and encoders where available.
+
+---
+
+# 16. ENGINEERING RULES
+
+Follow these rules throughout development.
+
+1. Never write large amounts of code before understanding the subsystem.
+2. Do not create monolithic classes.
+3. Maintain separation of responsibilities.
+4. Use dependency injection where appropriate.
+5. Prefer RAII in C++.
+6. Use modern C++ ownership and error-handling practices.
+7. Avoid raw pointer ownership.
+8. Use structured logging.
+9. Do not swallow exceptions or error codes.
+10. Validate all incoming network messages.
+11. Bound all queues and buffers.
+12. Handle resource cleanup explicitly.
+13. Implement unit and integration tests.
+14. Document non-obvious platform-specific behaviour.
+15. Keep dependencies version-pinned.
+16. Do not introduce unnecessary frameworks.
+17. Never use placeholder code while claiming a subsystem is complete.
+18. Never fabricate successful build or test results.
+19. Do not silently change the architecture.
+20. When a major technical decision changes, document the reason in an Architecture Decision Record (ADR).
+
+When a platform API or library capability is uncertain, consult official documentation and verify it with a small proof of concept before relying on it.
+
+---
+
+# 17. EXPECTED WORKING METHOD
+
+Work as an autonomous senior engineer, but keep the project transparent and verifiable.
+
+At the start:
+
+1. Inspect the existing repository.
+2. Determine the available tools and dependencies.
+3. Understand what has already been implemented.
+4. Identify missing modules.
+5. Establish the current development milestone.
+
+Then proceed incrementally.
+
+Before each major subsystem:
+
+- Explain its purpose.
+- Explain its dependencies.
+- Define its public interfaces.
+- Identify likely failure points.
+- Define its tests.
+
+After implementation:
+
+- Build the relevant component.
+- Run the available tests.
+- Fix compiler and runtime errors.
+- Update documentation.
+- Record completed and incomplete tasks.
+
+Do not claim a feature is operational merely because code has been generated.
+
+Distinguish clearly between:
+
+- Designed.
+- Implemented.
+- Compiled.
+- Unit tested.
+- Integration tested.
+- Tested on actual hardware.
+- Production ready.
+
+If a task is blocked by missing hardware, driver signing, platform restrictions or environmental limitations, report the blocker accurately and continue with independently testable work.
+
+Do not repeatedly ask for information already provided.
+
+Make reasonable, documented engineering decisions when details are unspecified.
+
+---
+
+# 18. REQUIRED INITIAL RESPONSE
+
+Before beginning implementation, produce the following:
+
+1. Your understanding of TabExtend.
+2. A critical review of the proposed architecture.
+3. Any technically incorrect or risky assumptions.
+4. A finalized system architecture.
+5. Module responsibilities and dependencies.
+6. Windows-to-Android communication flow.
+7. Windows virtual display driver design.
+8. Video capture and streaming pipeline.
+9. Android decoding and rendering pipeline.
+10. Security architecture.
+11. Hardware compatibility strategy.
+12. Repository structure.
+13. Development milestones.
+14. Testing and acceptance criteria.
+15. A list of the first three concrete engineering tasks.
+
+Do not start generating the entire application in one response.
+
+First establish the architecture and prove the critical components independently.
+
+---
+
+# FINAL OBJECTIVE
+
+Deliver a working software product where:
+
+A Windows computer recognizes an Android tablet as a genuine additional display.
+
+Both devices communicate over the same local Wi-Fi network.
+
+Windows captures and streams the independent virtual desktop using low-latency H.264 video.
+
+Android receives, hardware-decodes and displays the video in full-screen mode.
+
+The Android device acts exclusively as a monitor, with no touch, mouse or keyboard input forwarded to Windows.
+
+The application supports the Lenovo TB-8304F1 running Android 7 as its initial legacy compatibility target while remaining extensible to modern Android tablets and Windows computers.
+
+**Build TabExtend as a reliable, modular, low-latency wireless display product — not as a simple screen-mirroring application.**

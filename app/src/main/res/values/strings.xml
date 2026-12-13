@@ -1,0 +1,31 @@
+<resources>
+    <string name="app_name">TabExtend</string>
+    <string name="tagline_display_only">Display-Only Extended Monitor • Zero Input Forwarded</string>
+    <string name="tab_connect">Connect</string>
+    <string name="tab_decoders">Decoders</string>
+    <string name="tab_diagnostics">Telemetry</string>
+
+    <string name="label_host_ip">Windows Host IP</string>
+    <string name="hint_host_ip">192.168.1.50</string>
+    <string name="label_port">Port</string>
+    <string name="label_transport_mode">Stream Transport</string>
+    <string name="transport_tcp_tbx">TCP TBX1 / Annex-B</string>
+    <string name="transport_websocket">WebSocket Binary</string>
+    <string name="transport_loopback">On-Device H.264 Self-Test</string>
+
+    <string name="label_stream_profile">Target Profile</string>
+    <string name="action_start_receiver">Launch Display Receiver</string>
+    <string name="action_stop_receiver">Disconnect Display</string>
+    <string name="action_rescan_codecs">Rescan H.264 Decoders</string>
+
+    <string name="notification_channel_name">TabExtend Display Session</string>
+    <string name="notification_channel_desc">Keeps wireless extended display decoding active</string>
+    <string name="notification_title_active">TabExtend Display Active</string>
+    <string name="notification_action_disconnect">Disconnect</string>
+
+    <string name="display_only_badge">DISPLAY ONLY • NO TOUCH INPUT SENT</string>
+    <string name="display_waiting_for_stream">Waiting for H.264 SPS/PPS &amp; IDR keyframe…</string>
+    <string name="display_tap_hint">Double-tap top corner or press Back to exit display mode</string>
+    <string name="error_invalid_host">Enter a valid host IP address or hostname.</string>
+    <string name="error_invalid_port">Port must be between 1 and 65535.</string>
+</resources>

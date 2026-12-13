@@ -1,0 +1,6 @@
+{
+  "name": "TabExtend",
+  "description": "Low-latency wireless Android-to-Windows extended display client over local Wi-Fi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

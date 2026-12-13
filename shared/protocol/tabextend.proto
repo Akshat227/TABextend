@@ -1,0 +1,127 @@
+syntax = "proto3";
+
+package tabextend.protocol.v1;
+
+option java_package = "com.example.protocol.v1";
+option java_multiple_files = true;
+option optimize_for = LITE_RUNTIME;
+
+// Strict Display-Only Envelope:
+// By architectural requirement, this protocol contains NO pointer, touch,
+// keyboard, or stylus input messages.
+message TabExtendEnvelope {
+  uint32 protocol_version = 1;
+  uint64 timestamp_us = 2;
+  string session_id = 3;
+
+  oneof payload {
+    DeviceHello device_hello = 10;
+    PairRequest pair_request = 11;
+    PairAccepted pair_accepted = 12;
+    SessionCreate session_create = 13;
+    DisplayConfig display_config = 14;
+    StreamReady stream_ready = 15;
+    StreamStats stream_stats = 16;
+    QualityUpdate quality_update = 17;
+    SessionTerminate session_terminate = 18;
+    ErrorReport error_report = 19;
+  }
+}
+
+enum StreamProfile {
+  STREAM_PROFILE_UNSPECIFIED = 0;
+  STREAM_PROFILE_LOW = 1;       // 960x600 @ 30 FPS
+  STREAM_PROFILE_BALANCED = 2;  // 1280x800 @ 30 FPS (Reference TB-8304F1 default)
+  STREAM_PROFILE_HIGH = 3;      // 1280x800 @ 60 FPS
+  STREAM_PROFILE_FULL_HD = 4;   // 1920x1080 @ 60 FPS
+}
+
+message H264DecoderCapability {
+  string codec_name = 1;
+  bool hardware_accelerated = 2;
+  uint32 max_width = 3;
+  uint32 max_height = 4;
+  uint32 max_fps = 5;
+  uint32 max_bitrate_bps = 6;
+}
+
+message DeviceHello {
+  string device_id = 1;
+  string device_model = 2;
+  uint32 android_api_level = 3;
+  uint32 native_width = 4;
+  uint32 native_height = 5;
+  uint32 density_dpi = 6;
+  float refresh_rate_hz = 7;
+  repeated H264DecoderCapability h264_decoders = 8;
+}
+
+message PairRequest {
+  string device_id = 1;
+  string pairing_pin_or_nonce = 2;
+  string device_public_fingerprint = 3;
+}
+
+message PairAccepted {
+  bool accepted = 1;
+  string session_token = 2;
+  uint64 token_expires_epoch_ms = 3;
+  string host_name = 4;
+}
+
+message SessionCreate {
+  string session_token = 1;
+  StreamProfile requested_profile = 2;
+  uint32 target_width = 3;
+  uint32 target_height = 4;
+  uint32 target_fps = 5;
+}
+
+message DisplayConfig {
+  uint32 width = 1;
+  uint32 height = 2;
+  uint32 fps = 3;
+  uint32 dpi = 4;
+  uint32 orientation_degrees = 5;
+  StreamProfile active_profile = 6;
+}
+
+message StreamReady {
+  uint32 width = 1;
+  uint32 height = 2;
+  uint32 fps = 3;
+  uint32 target_bitrate_kbps = 4;
+  string encoder_name = 5;
+}
+
+message StreamStats {
+  uint64 frames_received = 1;
+  uint64 frames_decoded = 2;
+  uint64 frames_dropped = 3;
+  float average_fps = 4;
+  float decode_p50_ms = 5;
+  float decode_p95_ms = 6;
+  float decode_p99_ms = 7;
+  uint32 bitrate_kbps = 8;
+  float packet_loss_pct = 9;
+  string active_decoder = 10;
+}
+
+message QualityUpdate {
+  StreamProfile profile = 1;
+  uint32 target_bitrate_kbps = 2;
+  uint32 target_fps = 3;
+  bool request_idr_keyframe = 4;
+}
+
+message SessionTerminate {
+  string reason = 1;
+  bool restore_topology = 2;
+}
+
+message ErrorReport {
+  uint32 error_code = 1;
+  string module = 2;
+  string message = 3;
+  bool fatal = 4;
+}
